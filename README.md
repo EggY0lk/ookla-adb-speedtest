@@ -36,6 +36,8 @@ persisted result history — all from `http://localhost:8080`.
 
 ## Quick start
 
+### Windows (PowerShell)
+
 ```powershell
 cd ookla-adb-speedtest
 python -m venv .venv
@@ -43,14 +45,22 @@ python -m venv .venv
 .\.venv\Scripts\python.exe server.py --open
 ```
 
-On macOS/Linux use `.venv/bin/python` instead. The dashboard is at
-<http://localhost:8080>; `--open` launches your browser. Add `--host 0.0.0.0` to expose it to
-your LAN (only do this on a trusted network — the API has no authentication).
+### Linux / macOS
+
+```bash
+cd ookla-adb-speedtest
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python server.py --open
+```
+
+The dashboard is at <http://localhost:8080>. `--open` launches your browser. Add `--host 0.0.0.0`
+to expose it to your LAN (only do this on a trusted network — the API has no authentication).
 
 `static/app.css` and `static/chart.umd.min.js` are checked in, so Node is **not** needed to run
 the app. Rebuild CSS only if you edit the UI:
 
-```powershell
+```bash
 npm install
 npm run build:css
 ```
