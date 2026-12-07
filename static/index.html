@@ -1,0 +1,1930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#070b12">
+  <meta name="description" content="Local dashboard for running the official Ookla Speedtest CLI on Android phones over ADB, with live telemetry and saved history.">
+  <title>Ookla ADB Speedtest Lab</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <div class="ambient-orb ambient-orb-a"></div>
+    <div class="ambient-orb ambient-orb-b"></div>
+    <div class="ambient-grid"></div>
+  </div>
+
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <header class="site-header">
+    <div class="mx-auto flex w-full max-w-[1560px] flex-wrap items-center justify-between gap-3 px-4 py-3 lg:px-6">
+      <div class="flex items-center gap-3">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M4 20v-6M10 24V12M16 27V8M22 23V11M28 19v-5"/>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-[15px] font-semibold tracking-tight text-white">Ookla ADB Speedtest Lab</h1>
+            <span class="version-pill">v1.0</span>
+          </div>
+          <p class="text-[11px] text-slate-500">Official CLI telemetry over ADB · portable toolchain</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div id="stream-pill" class="pill pill-muted" title="Server-sent event stream">
+          <span class="status-dot"></span><span id="stream-text">Connecting</span>
+        </div>
+        <div id="adb-pill" class="pill pill-muted" title="Resolved ADB executable">
+          <span class="status-dot"></span><span id="adb-pill-text">Checking ADB</span>
+        </div>
+        <button id="btn-install-adb" class="btn btn-secondary" type="button">
+          <span class="btn-icon" aria-hidden="true">↓</span> Install/Update Portable ADB
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="relative z-10 mx-auto w-full max-w-[1560px] space-y-5 px-4 py-5 lg:px-6">
+
+    <div id="setup-warning" class="warning-banner hidden">
+      <span class="warning-icon">!</span>
+      <div>
+        <strong>No portable ADB installed.</strong>
+        <span id="setup-warning-text">Click “Install/Update Portable ADB” to download Google’s official platform-tools into this project folder.</span>
+      </div>
+    </div>
+
+    <!-- ---------------------------------------------------------------- -->
+    <!-- Connection                                                       -->
+    <!-- ---------------------------------------------------------------- -->
+    <section id="setup" class="card p-4 sm:p-5">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="eyebrow">01 · Connection</div>
+          <h2 class="section-title">Portable ADB &amp; devices</h2>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-refresh-devices" class="btn btn-ghost" type="button">
+            <span class="btn-icon" aria-hidden="true">↻</span> Refresh Devices
+          </button>
+          <button id="btn-provision" class="btn btn-secondary" type="button">
+            <span class="btn-icon" aria-hidden="true">⇧</span> Provision Phone Binary
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-4 grid gap-4 xl:grid-cols-[minmax(320px,0.85fr)_minmax(0,1.75fr)]">
+        <div class="subcard p-4">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="adb-dot" class="status-dot status-dot-lg"></span>
+                <span id="adb-label" class="text-sm font-semibold text-white">Checking ADB…</span>
+              </div>
+              <p id="adb-source" class="mt-1 text-[11px] uppercase tracking-[0.16em] text-slate-500">Resolving executable</p>
+            </div>
+            <span id="adb-portable-chip" class="pill pill-muted">Portable</span>
+          </div>
+
+          <div class="mt-3 rounded-lg border border-white/[0.06] bg-black/30 p-2.5">
+            <div class="data-label">Resolved path</div>
+            <div id="adb-path" class="mono mt-1 break-all text-[11px] leading-relaxed text-slate-400">—</div>
+          </div>
+
+          <div class="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+            <div class="mini-stat">
+              <span class="data-label">Version</span>
+              <span id="adb-version" class="mt-0.5 block truncate text-slate-300">—</span>
+            </div>
+            <div class="mini-stat">
+              <span class="data-label">Host</span>
+              <span id="adb-host" class="mt-0.5 block text-slate-300">—</span>
+            </div>
+            <div class="mini-stat col-span-2">
+              <span class="data-label">Portable location</span>
+              <span id="adb-portable-path" class="mono mt-0.5 block break-all text-slate-400">./tools/platform-tools/</span>
+            </div>
+          </div>
+
+          <div id="adb-error" class="mt-2 hidden rounded-lg border border-rose-500/20 bg-rose-500/10 p-2 text-[11px] leading-relaxed text-rose-300"></div>
+
+          <details class="mt-3 group">
+            <summary class="cursor-pointer select-none text-[11px] font-medium text-slate-400 transition hover:text-slate-200">
+              Custom ADB path override
+            </summary>
+            <div class="mt-2 space-y-2">
+              <input id="custom-adb" class="field field-sm mono" type="text" placeholder="C:\platform-tools\adb.exe or /usr/local/bin/adb" autocomplete="off">
+              <div class="flex items-center gap-2">
+                <button id="btn-save-adb" class="btn btn-ghost btn-sm" type="button">Save override</button>
+                <span id="custom-adb-note" class="text-[10px] text-slate-500">Order: portable → override → system PATH</span>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <div class="subcard p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="data-label">Test target</div>
+              <p class="mt-1 text-[12px] text-slate-400">Run on one phone, or fan out across several connected devices.</p>
+            </div>
+            <div class="seg" role="group" aria-label="Device selection mode">
+              <button id="mode-single" class="active" type="button" data-mode="single">Single phone</button>
+              <button id="mode-multi" type="button" data-mode="multi">Multiple phones</button>
+            </div>
+          </div>
+
+          <div class="mt-3">
+            <select id="device-single" class="field" aria-label="Select Android device">
+              <option value="">No devices detected</option>
+            </select>
+
+            <div id="device-multi" class="hidden max-h-44 space-y-1.5 overflow-y-auto pr-1">
+              <div class="text-[11px] text-slate-500">No devices detected</div>
+            </div>
+
+            <div id="device-empty" class="hidden empty-box">
+              <div class="text-sm font-medium text-slate-300">No authorized Android device</div>
+              <div id="device-empty-text" class="mt-1 text-[11px] leading-relaxed text-slate-500">
+                Connect USB, enable Developer options → USB debugging, then accept the RSA prompt.
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <span id="binary-badge" class="pill pill-muted"><span class="status-dot"></span><span id="binary-badge-text">Binary: no phone</span></span>
+            <span id="binary-arch" class="mono text-[10px] text-slate-500"></span>
+            <span id="binary-version" class="mono truncate text-[10px] text-slate-500"></span>
+          </div>
+
+          <div class="mt-3 grid gap-2 sm:grid-cols-3">
+            <div class="hg-tile">
+              <div class="data-label">Device</div>
+              <div id="tile-device" class="mt-0.5 truncate text-[12px] text-slate-300">—</div>
+            </div>
+            <div class="hg-tile">
+              <div class="data-label">Android</div>
+              <div id="tile-android" class="mt-0.5 text-[12px] text-slate-300">—</div>
+            </div>
+            <div class="hg-tile">
+              <div class="data-label">ABI</div>
+              <div id="tile-abi" class="mono mt-0.5 truncate text-[12px] text-slate-300">—</div>
+            </div>
+          </div>
+
+          <p id="device-hint" class="mt-2 text-[10px] leading-relaxed text-slate-500">
+            Provisioning pushes the phone binary plus Android DNS/CA support files. Provision once per device.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <!-- Configuration                                                    -->
+    <!-- ---------------------------------------------------------------- -->
+    <section class="grid gap-4 xl:grid-cols-3">
+      <!-- Server -->
+      <div class="card p-4 sm:p-5">
+        <div class="eyebrow">02 · Target</div>
+        <h2 class="section-title">Ookla server</h2>
+
+        <div class="mt-4 space-y-2">
+          <label class="data-label" for="server-id">Server ID</label>
+          <input id="server-id" class="field mono" type="text" inputmode="numeric" placeholder="Auto — closest server" maxlength="12" autocomplete="off">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p id="server-effective" class="text-[11px] text-slate-400">Auto (closest server)</p>
+            <button id="btn-auto-server" class="text-[10px] font-medium text-cyan-300 transition hover:text-cyan-200" type="button">Use auto</button>
+          </div>
+        </div>
+
+        <button id="btn-fetch-servers" class="btn btn-ghost mt-3 w-full" type="button">
+          <span class="btn-icon" aria-hidden="true">◎</span> Fetch Nearby Servers
+        </button>
+        <p id="server-note" class="mt-1.5 text-[10px] leading-relaxed text-slate-500">Fetches the official nearby server list from the selected phone.</p>
+
+        <div id="server-browser" class="mt-3 hidden">
+          <input id="server-search" class="field field-sm" type="search" placeholder="Search sponsor, city, country, host…" autocomplete="off">
+          <div id="server-list" class="server-list mt-2"></div>
+        </div>
+      </div>
+
+      <!-- Schedule -->
+      <div class="card p-4 sm:p-5">
+        <div class="eyebrow">03 · Schedule</div>
+        <h2 class="section-title">Iterations &amp; context</h2>
+
+        <div class="mt-4 space-y-4">
+          <div>
+            <div class="flex items-end justify-between gap-2">
+              <label class="data-label" for="runs">Number of runs</label>
+              <span id="runs-hint" class="text-[10px] text-slate-500">Finite batch</span>
+            </div>
+            <div class="mt-1.5 flex items-center gap-2">
+              <input id="runs" class="field mono w-24 text-lg" type="number" min="0" max="10000" step="1" value="3">
+              <div id="run-presets" class="flex flex-1 flex-wrap gap-1.5">
+                <button class="run-preset" type="button" data-runs="1">1</button>
+                <button class="run-preset active" type="button" data-runs="3">3</button>
+                <button class="run-preset" type="button" data-runs="5">5</button>
+                <button class="run-preset" type="button" data-runs="10">10</button>
+                <button class="run-preset run-preset-wide" type="button" data-runs="0">Continuous</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-end justify-between gap-2">
+              <label class="data-label" for="delay-number">Delay between runs</label>
+              <span id="delay-value" class="mono text-[11px] text-cyan-300">5s</span>
+            </div>
+            <div class="mt-1.5 flex items-center gap-3">
+              <input id="delay-range" class="range flex-1" type="range" min="0" max="300" step="1" value="5" aria-label="Delay between runs">
+              <input id="delay-number" class="field field-sm mono w-20 text-right" type="number" min="0" max="300" step="1" value="5" aria-label="Delay seconds">
+            </div>
+          </div>
+
+          <div>
+            <label class="data-label" for="network-label">Network context tag</label>
+            <input id="network-label" class="field mt-1.5" type="text" maxlength="120" placeholder="e.g. 5G n78 · Wi-Fi 6E · Spot A" autocomplete="off">
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <label class="check-row" for="auto-network">
+                <input id="auto-network" type="checkbox" checked>
+                <span>Auto-capture Wi-Fi SSID / RSSI / network type</span>
+              </label>
+              <button id="btn-preview-network" class="text-[10px] font-medium text-cyan-300 transition hover:text-cyan-200" type="button">Preview</button>
+            </div>
+            <div id="network-preview" class="mt-2 hidden rounded-lg border border-cyan-400/10 bg-cyan-400/[0.05] p-2 text-[11px] text-cyan-100/80"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Execution -->
+      <div class="card p-4 sm:p-5">
+        <div class="eyebrow">04 · Execute</div>
+        <h2 class="section-title">Batch control</h2>
+
+        <div class="mt-4 flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-black/20 px-3 py-2.5">
+          <div class="flex min-w-0 items-center gap-2">
+            <span id="batch-dot" class="status-dot"></span>
+            <span id="batch-status" class="truncate text-[12px] text-slate-300">Idle</span>
+          </div>
+          <span id="batch-iteration" class="mono shrink-0 text-[10px] text-slate-500">—</span>
+        </div>
+
+        <div class="mt-3 grid grid-cols-2 gap-2">
+          <button id="btn-start" class="btn btn-primary" type="button">
+            <span class="btn-icon" aria-hidden="true">▶</span> Start Batch
+          </button>
+          <button id="btn-stop" class="btn btn-danger" type="button" disabled>
+            <span class="btn-icon" aria-hidden="true">■</span> Stop
+          </button>
+        </div>
+        <button id="btn-clear" class="btn btn-ghost btn-sm mt-2 w-full" type="button">Clear Session Results</button>
+
+        <div class="mt-4">
+          <div class="progress-track">
+            <div id="batch-progress" class="progress-bar" style="width:0%"></div>
+          </div>
+          <div class="mt-1.5 flex items-center justify-between gap-2 text-[10px]">
+            <span id="batch-progress-label" class="truncate text-slate-500">Ready</span>
+            <span id="batch-countdown" class="mono shrink-0 text-amber-300"></span>
+          </div>
+        </div>
+
+        <div id="config-summary" class="mt-3 rounded-lg border border-white/[0.05] bg-black/20 p-2.5 text-[10px] leading-relaxed text-slate-500">
+          3 runs · 5s delay · 0 devices · auto server
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <!-- Live telemetry                                                   -->
+    <!-- ---------------------------------------------------------------- -->
+    <section class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-2 px-1">
+        <div>
+          <div class="eyebrow">05 · Telemetry</div>
+          <h2 class="section-title">Live Ookla result</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="live-phase-pill" class="pill pill-muted">Idle</span>
+          <span id="live-device" class="max-w-[360px] truncate text-[11px] text-slate-500">No active run</span>
+        </div>
+      </div>
+
+      <div id="live-devices" class="live-device-strip hidden" role="group" aria-label="Live device runs"></div>
+
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+        <div class="metric-card metric-download">
+          <div class="metric-label">Download</div>
+          <div class="metric-number"><span id="live-download">—</span><span class="metric-unit">Mbps</span></div>
+          <div class="metric-foot">Ookla throughput</div>
+        </div>
+        <div class="metric-card metric-upload">
+          <div class="metric-label">Upload</div>
+          <div class="metric-number"><span id="live-upload">—</span><span class="metric-unit">Mbps</span></div>
+          <div class="metric-foot">Ookla throughput</div>
+        </div>
+        <div class="metric-card metric-ping">
+          <div class="metric-label">Idle ping</div>
+          <div class="metric-number"><span id="live-ping">—</span><span class="metric-unit">ms</span></div>
+          <div class="metric-foot">ICMP / HTTP latency</div>
+        </div>
+        <div class="metric-card metric-jitter">
+          <div class="metric-label">Jitter</div>
+          <div class="metric-number"><span id="live-jitter">—</span><span class="metric-unit">ms</span></div>
+          <div class="metric-foot">Latency variation</div>
+        </div>
+        <div class="metric-card metric-loss">
+          <div class="metric-label">Packet loss</div>
+          <div class="metric-number"><span id="live-loss">—</span><span class="metric-unit">%</span></div>
+          <div class="metric-foot">Final result</div>
+        </div>
+        <div class="metric-card metric-server">
+          <div class="metric-label">Selected server</div>
+          <div id="live-server" class="mt-1 truncate text-[15px] font-semibold text-white">Auto</div>
+          <div id="live-server-sub" class="mt-0.5 truncate text-[10px] text-slate-500">Closest available</div>
+        </div>
+      </div>
+
+      <div class="card p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-2">
+            <span id="live-progress-dot" class="status-dot"></span>
+            <span id="live-progress-label" class="truncate text-[12px] text-slate-300">Waiting for a batch</span>
+          </div>
+          <span id="live-progress-pct" class="mono text-[11px] text-slate-500">—</span>
+        </div>
+        <div class="progress-track mt-2">
+          <div id="live-progress" class="progress-bar progress-bar-live" style="width:0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <!-- Chart / stats                                                    -->
+    <!-- ---------------------------------------------------------------- -->
+    <section class="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(300px,0.85fr)]">
+      <div class="card p-4 sm:p-5">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div class="eyebrow">06 · Trend</div>
+            <h2 class="section-title">Throughput across runs</h2>
+          </div>
+          <div class="flex items-center gap-3 text-[10px] text-slate-500">
+            <span class="inline-flex items-center gap-1"><i class="legend-dot bg-cyan-400"></i> Download</span>
+            <span class="inline-flex items-center gap-1"><i class="legend-dot bg-violet-400"></i> Upload</span>
+            <span class="inline-flex items-center gap-1"><i class="legend-dot bg-amber-300"></i> Ping</span>
+          </div>
+        </div>
+        <div class="chart-wrap mt-3">
+          <canvas id="throughput-chart" aria-label="Download, upload and ping chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card p-4 sm:p-5">
+        <div class="eyebrow">07 · Summary</div>
+        <h2 class="section-title">Batch min / avg / max</h2>
+        <p id="stats-note" class="mt-1 text-[10px] text-slate-500">No successful runs yet.</p>
+        <div class="mt-3 overflow-hidden rounded-xl border border-white/[0.06]">
+          <table class="stat-table w-full">
+            <thead>
+              <tr><th>Metric</th><th>Min</th><th>Avg</th><th>Max</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Download</td>
+                <td id="stat-down-min" class="mono">—</td>
+                <td id="stat-down-avg" class="mono text-cyan-300">—</td>
+                <td id="stat-down-max" class="mono">—</td>
+              </tr>
+              <tr>
+                <td>Upload</td>
+                <td id="stat-up-min" class="mono">—</td>
+                <td id="stat-up-avg" class="mono text-violet-300">—</td>
+                <td id="stat-up-max" class="mono">—</td>
+              </tr>
+              <tr>
+                <td>Ping</td>
+                <td id="stat-ping-min" class="mono">—</td>
+                <td id="stat-ping-avg" class="mono text-amber-300">—</td>
+                <td id="stat-ping-max" class="mono">—</td>
+              </tr>
+              <tr>
+                <td>Jitter</td>
+                <td id="stat-jitter-min" class="mono">—</td>
+                <td id="stat-jitter-avg" class="mono">—</td>
+                <td id="stat-jitter-max" class="mono">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-2">
+          <div class="mini-stat">
+            <span class="data-label">Successful</span>
+            <span id="stat-count" class="mt-0.5 block text-lg font-semibold text-white">0</span>
+          </div>
+          <div class="mini-stat">
+            <span class="data-label">Stored history</span>
+            <span id="stat-total" class="mt-0.5 block text-lg font-semibold text-white">0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <!-- Results                                                          -->
+    <!-- ---------------------------------------------------------------- -->
+    <section class="card p-4 sm:p-5">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div class="eyebrow">08 · History</div>
+          <h2 class="section-title">Recent runs</h2>
+          <p id="results-note" class="mt-1 text-[10px] text-slate-500">Persisted in SQLite · ookla_results.db</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a id="export-csv" class="btn btn-ghost btn-sm" href="/api/export/csv">Export CSV</a>
+          <a id="export-json" class="btn btn-ghost btn-sm" href="/api/export/json">Export JSON</a>
+        </div>
+      </div>
+      <div class="mt-3 max-h-[480px] overflow-auto rounded-xl border border-white/[0.06]">
+        <table class="results-table w-full min-w-[980px]">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Device</th>
+              <th>Network</th>
+              <th>Server</th>
+              <th class="text-right">Down</th>
+              <th class="text-right">Up</th>
+              <th class="text-right">Ping</th>
+              <th class="text-right">Loss</th>
+              <th>Result</th>
+            </tr>
+          </thead>
+          <tbody id="results-body">
+            <tr><td colspan="9" class="empty-row">No runs yet. Start a batch to collect telemetry.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ---------------------------------------------------------------- -->
+    <!-- Logs                                                             -->
+    <!-- ---------------------------------------------------------------- -->
+    <section class="card p-4 sm:p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="eyebrow">09 · Diagnostics</div>
+          <h2 class="section-title">Event log</h2>
+        </div>
+        <button id="btn-clear-logs" class="text-[10px] font-medium text-slate-500 transition hover:text-slate-300" type="button">Clear logs</button>
+      </div>
+      <div id="log-list" class="log-console mt-3" role="log" aria-live="polite">
+        <div class="log-line log-info"><span class="log-time">--:--:--</span><span>Dashboard loaded. Waiting for events…</span></div>
+      </div>
+    </section>
+
+    <footer class="flex flex-wrap items-center justify-between gap-2 px-1 pb-4 text-[10px] text-slate-600">
+      <span>Ookla Speedtest CLI · official binary pushed over ADB · local-only dashboard</span>
+      <span id="footer-db" class="mono truncate">ookla_results.db</span>
+    </footer>
+  </main>
+
+  <script>
+  "use strict";
+
+  // -------------------------------------------------------------------------
+  // State & helpers
+  // -------------------------------------------------------------------------
+
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    adb: null,
+    host: null,
+    settings: { adb_path: "" },
+    ookla: null,
+    devices: [],
+    mode: "single",
+    selectedSerial: "",
+    selectedSet: new Set(),
+    binary: null,
+    binaryToken: 0,
+    servers: [],
+    serverMeta: null,
+    batch: null,
+    results: [],
+    resultIds: new Set(),
+    current: null,
+    liveBySerial: new Map(),
+    focusSerial: "",
+    chart: null,
+    logs: [],
+    eventSource: null,
+    starting: false,
+    totalStored: 0,
+  };
+
+  const phaseLabels = {
+    context: "Reading network context",
+    ping: "Testing latency",
+    download: "Measuring download",
+    upload: "Measuring upload",
+    result: "Complete",
+    complete: "Complete",
+    waiting: "Waiting for a slot",
+    stopped: "Stopped",
+    error: "Error",
+    idle: "Idle",
+  };
+
+  function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[char]));
+  }
+
+  function num(value, digits = 2) {
+    if (value === null || value === undefined || value === "" || Number.isNaN(Number(value))) return "—";
+    return Number(value).toFixed(digits);
+  }
+
+  function pad(value) { return String(value).padStart(2, "0"); }
+
+  function timeText(iso, withDate = false) {
+    if (!iso) return "—";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return String(iso);
+    if (withDate) {
+      return date.toLocaleString([], { month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+    }
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  function shortModel(value) {
+    const text = String(value || "device").replace(/\s+/g, " ");
+    return text.length > 18 ? text.slice(0, 17) + "…" : text;
+  }
+
+  function selectedSerials() {
+    if (state.mode === "single") return state.selectedSerial ? [state.selectedSerial] : [];
+    return Array.from(state.selectedSet);
+  }
+
+  function deviceBySerial(serial) {
+    return state.devices.find((item) => item.serial === serial) || null;
+  }
+
+  async function api(path, options = {}) {
+    const config = { ...options, headers: { "Content-Type": "application/json", ...(options.headers || {}) } };
+    if (config.body && typeof config.body !== "string") config.body = JSON.stringify(config.body);
+    const response = await fetch(path, config);
+    const contentType = response.headers.get("content-type") || "";
+    let payload = null;
+    if (contentType.includes("application/json")) {
+      payload = await response.json();
+    } else {
+      payload = await response.text();
+    }
+    if (!response.ok) {
+      let detail = payload && payload.detail !== undefined ? payload.detail : payload;
+      if (detail && typeof detail === "object") detail = detail.message || JSON.stringify(detail);
+      throw new Error(detail || response.statusText || `HTTP ${response.status}`);
+    }
+    return payload;
+  }
+
+  function setButtonBusy(button, busy, label = "Working…") {
+    if (!button) return;
+    if (busy) {
+      if (!button.dataset.originalHtml) button.dataset.originalHtml = button.innerHTML;
+      button.disabled = true;
+      button.classList.add("is-busy");
+      button.innerHTML = `<span class="spinner" aria-hidden="true"></span>${esc(label)}`;
+    } else {
+      button.disabled = false;
+      button.classList.remove("is-busy");
+      if (button.dataset.originalHtml) {
+        button.innerHTML = button.dataset.originalHtml;
+        delete button.dataset.originalHtml;
+      }
+    }
+  }
+
+  function showToast(message, kind = "info", timeout = 5200) {
+    const root = $("toast-root");
+    const node = document.createElement("div");
+    node.className = `toast toast-${kind}`;
+    node.innerHTML = `<span class="toast-mark"></span><span class="toast-text">${esc(message)}</span>`;
+    root.appendChild(node);
+    requestAnimationFrame(() => node.classList.add("toast-in"));
+    const remove = () => {
+      node.classList.remove("toast-in");
+      node.classList.add("toast-out");
+      setTimeout(() => node.remove(), 220);
+    };
+    node.addEventListener("click", remove);
+    setTimeout(remove, timeout);
+  }
+
+  function setPill(element, kind, text) {
+    if (!element) return;
+    element.className = `pill ${kind}`;
+    const textNode = element.querySelector("span:last-child");
+    if (textNode) textNode.textContent = text;
+    else element.textContent = text;
+  }
+
+  // -------------------------------------------------------------------------
+  // ADB & devices
+  // -------------------------------------------------------------------------
+
+  function renderAdb(adb) {
+    if (!adb) return;
+    state.adb = adb;
+    const pill = $("adb-pill");
+    const kind = adb.source === "portable" && adb.ready ? "pill-ok"
+      : adb.ready ? "pill-warn" : "pill-bad";
+    pill.className = `pill ${kind}`;
+    $("adb-pill-text").textContent = adb.label;
+    $("adb-label").textContent = adb.label;
+    $("adb-dot").className = `status-dot status-dot-lg ${adb.ready ? (adb.source === "portable" ? "dot-ok" : "dot-warn") : "dot-bad"}`;
+    $("adb-source").textContent = adb.source ? `${adb.source} executable` : "No executable";
+    $("adb-path").textContent = adb.path || "No ADB executable resolved";
+    $("adb-version").textContent = adb.version || (adb.error ? "Version check failed" : "—");
+    $("adb-host").textContent = adb.host_os && adb.host_arch ? `${adb.host_os} / ${adb.host_arch}` : "—";
+    $("adb-portable-path").textContent = adb.portable_path || "./tools/platform-tools/";
+    $("adb-portable-chip").className = `pill ${adb.portable_ready ? "pill-ok" : "pill-muted"}`;
+    $("adb-portable-chip").textContent = adb.portable_ready ? "Portable ready" : "Not downloaded";
+
+    const error = $("adb-error");
+    if (adb.error) {
+      error.textContent = adb.error;
+      error.classList.remove("hidden");
+    } else {
+      error.classList.add("hidden");
+    }
+
+    const warning = $("setup-warning");
+    if (!adb.ready) {
+      warning.classList.remove("hidden");
+      $("setup-warning-text").textContent = adb.source === "portable"
+        ? "The portable adb executable failed its version check. Use Install/Update Portable ADB to repair it."
+        : "Click “Install/Update Portable ADB” to download Google’s official platform-tools into this project folder.";
+    } else {
+      warning.classList.add("hidden");
+    }
+
+    if ($("custom-adb") !== document.activeElement) {
+      $("custom-adb").value = adb.custom_path || "";
+    }
+    $("custom-adb-note").textContent = adb.env_adb_path && !adb.custom_path
+      ? `Using ADB_PATH from environment: ${adb.env_adb_path}`
+      : "Order: portable → override → system PATH";
+
+    const installBtn = $("btn-install-adb");
+    installBtn.innerHTML = adb.portable_ready
+      ? '<span class="btn-icon" aria-hidden="true">↻</span> Repair Portable ADB'
+      : '<span class="btn-icon" aria-hidden="true">↓</span> Install Portable ADB';
+  }
+
+  function renderDevices() {
+    const authorized = state.devices.filter((device) => device.authorized);
+    const single = $("device-single");
+    const previous = state.selectedSerial;
+    single.innerHTML = "";
+
+    if (!authorized.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = state.devices.length ? "Device connected but unauthorized" : "No devices detected";
+      single.appendChild(option);
+      single.disabled = true;
+    } else {
+      single.disabled = false;
+      for (const device of authorized) {
+        const option = document.createElement("option");
+        option.value = device.serial;
+        option.textContent = `${device.model || device.serial} · ${device.serial}`;
+        single.appendChild(option);
+      }
+      if (authorized.some((device) => device.serial === previous)) {
+        single.value = previous;
+      } else {
+        single.value = authorized[0].serial;
+        state.selectedSerial = authorized[0].serial;
+      }
+    }
+    if (!authorized.length) state.selectedSerial = "";
+
+    const multi = $("device-multi");
+    multi.innerHTML = "";
+    if (!authorized.length) {
+      multi.innerHTML = '<div class="text-[11px] text-slate-500">No authorized devices</div>';
+    } else {
+      for (const device of authorized) {
+        if (!state.selectedSet.size && state.mode === "multi") state.selectedSet.add(device.serial);
+        const label = document.createElement("label");
+        label.className = `device-check ${state.selectedSet.has(device.serial) ? "selected" : ""}`;
+        label.innerHTML = `
+          <input type="checkbox" value="${esc(device.serial)}" ${state.selectedSet.has(device.serial) ? "checked" : ""}>
+          <span class="min-w-0">
+            <span class="block truncate text-[12px] font-medium text-slate-200">${esc(device.model || device.serial)}</span>
+            <span class="mono block truncate text-[10px] text-slate-500">${esc(device.serial)}${device.android ? " · Android " + esc(device.android) : ""}</span>
+          </span>
+        `;
+        multi.appendChild(label);
+      }
+    }
+    for (const serial of Array.from(state.selectedSet)) {
+      if (!authorized.some((device) => device.serial === serial)) state.selectedSet.delete(serial);
+    }
+
+    $("mode-single").classList.toggle("active", state.mode === "single");
+    $("mode-multi").classList.toggle("active", state.mode === "multi");
+    single.classList.toggle("hidden", state.mode !== "single");
+    multi.classList.toggle("hidden", state.mode !== "multi");
+
+    const empty = $("device-empty");
+    empty.classList.toggle("hidden", Boolean(authorized.length));
+    $("device-empty-text").textContent = state.devices.length
+      ? "A device is visible but not authorized. Unlock the phone and accept the USB debugging RSA fingerprint prompt."
+      : "Connect USB, enable Developer options → USB debugging, then accept the RSA prompt. Click Refresh Devices.";
+
+    const primary = deviceBySerial(selectedSerials()[0]);
+    $("tile-device").textContent = primary ? (primary.model || primary.serial) : "—";
+    $("tile-android").textContent = primary && primary.android ? `Android ${primary.android}` : "—";
+    $("tile-abi").textContent = primary && primary.abi ? primary.abi : "—";
+    $("btn-provision").innerHTML = selectedSerials().length > 1
+      ? '<span class="btn-icon" aria-hidden="true">⇧</span> Provision Selected Phones'
+      : '<span class="btn-icon" aria-hidden="true">⇧</span> Provision Phone Binary';
+
+    const hint = $("device-hint");
+    const unauthorized = state.devices.filter((device) => !device.authorized);
+    if (!state.adb || !state.adb.ready) {
+      hint.innerHTML = 'ADB is not ready. Install portable ADB above, or set a custom ADB path.';
+    } else if (unauthorized.length) {
+      hint.innerHTML = esc(unauthorized[0].serial) + ' is unauthorized. Accept the USB debugging prompt on the phone.';
+    } else {
+      hint.innerHTML = 'Provisioning pushes the phone binary plus Android DNS/CA support files. Provision once per device.';
+    }
+
+    updateConfigSummary();
+    updateBinaryStatus();
+  }
+
+  async function loadDevices({ quiet = false } = {}) {
+    if (!quiet) setButtonBusy($("btn-refresh-devices"), true, "Refreshing…");
+    try {
+      const payload = await api("/api/devices");
+      if (payload.adb) renderAdb(payload.adb);
+      state.devices = payload.devices || [];
+      renderDevices();
+      if (payload.error) showToast(payload.error, "warn");
+    } catch (error) {
+      showToast(`Device refresh failed: ${error.message}`, "error");
+    } finally {
+      if (!quiet) setButtonBusy($("btn-refresh-devices"), false);
+    }
+  }
+
+  async function updateBinaryStatus() {
+    const serial = selectedSerials()[0];
+    const token = ++state.binaryToken;
+    const badge = $("binary-badge");
+    if (!serial) {
+      state.binary = null;
+      badge.className = "pill pill-muted";
+      $("binary-badge-text").textContent = "Binary: no phone";
+      $("binary-arch").textContent = "";
+      $("binary-version").textContent = "";
+      return;
+    }
+    badge.className = "pill pill-muted";
+    $("binary-badge-text").textContent = "Binary: checking…";
+    try {
+      const info = await api(`/api/device/binary?serial=${encodeURIComponent(serial)}`);
+      if (token !== state.binaryToken) return;
+      state.binary = info;
+      if (info.ready) {
+        badge.className = "pill pill-ok";
+        $("binary-badge-text").textContent = "Binary ready";
+      } else if (info.exists) {
+        badge.className = "pill pill-warn";
+        $("binary-badge-text").textContent = "Binary needs repair";
+      } else {
+        badge.className = "pill pill-warn";
+        $("binary-badge-text").textContent = "Not provisioned";
+      }
+      $("binary-arch").textContent = info.arch ? `${info.arch_raw} → ${info.arch}` : "";
+      $("binary-version").textContent = info.version || info.error || "";
+    } catch (error) {
+      if (token !== state.binaryToken) return;
+      state.binary = null;
+      badge.className = "pill pill-bad";
+      $("binary-badge-text").textContent = "Binary unavailable";
+      $("binary-arch").textContent = "";
+      $("binary-version").textContent = error.message;
+    }
+  }
+
+  async function installAdb() {
+    const button = $("btn-install-adb");
+    setButtonBusy(button, true, "Downloading ADB…");
+    addLocalLog("Downloading Google platform-tools…", "info");
+    try {
+      const payload = await api("/api/adb/install", { method: "POST", body: { force: true } });
+      renderAdb(payload.status);
+      payload.steps.forEach((step) => addLocalLog(step, "info"));
+      showToast("Portable ADB is ready", "success");
+      await loadDevices({ quiet: true });
+    } catch (error) {
+      showToast(`ADB install failed: ${error.message}`, "error", 9000);
+      addLocalLog(`ADB install failed: ${error.message}`, "error");
+    } finally {
+      setButtonBusy(button, false);
+      renderAdb(state.adb);
+    }
+  }
+
+  async function provisionBinary() {
+    const serials = selectedSerials();
+    if (!serials.length) {
+      showToast("Select a device first", "warn");
+      return;
+    }
+    const button = $("btn-provision");
+    setButtonBusy(button, true, "Provisioning…");
+    addLocalLog(`Provisioning ${serials.length} phone(s)…`, "info");
+    try {
+      const payload = await api("/api/device/provision", {
+        method: "POST",
+        body: { serials, force: false },
+      });
+      for (const result of payload.results) {
+        if (result.ok) {
+          const detail = result.provisioned ? "provisioned and verified" : "already ready";
+          showToast(`${result.model || result.serial}: binary ${detail}`, "success", 6500);
+          (result.steps || []).forEach((step) => addLocalLog(`${result.model || result.serial}: ${step}`, "info"));
+        } else {
+          showToast(`${result.model || result.serial}: ${result.error}`, "error", 9000);
+          addLocalLog(`${result.model || result.serial}: ${result.error}`, "error");
+        }
+      }
+      await updateBinaryStatus();
+    } catch (error) {
+      showToast(`Provisioning failed: ${error.message}`, "error", 9000);
+    } finally {
+      setButtonBusy(button, false);
+    }
+  }
+
+  function applyMode(mode) {
+    state.mode = mode;
+    if (mode === "multi" && !state.selectedSet.size && state.selectedSerial) {
+      state.selectedSet.add(state.selectedSerial);
+    }
+    renderDevices();
+  }
+
+  async function saveCustomAdb() {
+    const value = $("custom-adb").value.trim();
+    setButtonBusy($("btn-save-adb"), true, "Saving…");
+    try {
+      const payload = await api("/api/settings", { method: "POST", body: { adb_path: value } });
+      renderAdb(payload.adb);
+      showToast(value ? "Custom ADB path saved" : "Custom ADB override cleared", "success");
+      await loadDevices({ quiet: true });
+    } catch (error) {
+      showToast(`Could not save ADB path: ${error.message}`, "error");
+    } finally {
+      setButtonBusy($("btn-save-adb"), false);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Server selection
+  // -------------------------------------------------------------------------
+
+  function serverLabel(server) {
+    if (!server) return "";
+    const place = [server.name, server.country].filter(Boolean).join(", ");
+    return `#${server.id} · ${server.sponsor || "Ookla"}${place ? " · " + place : ""}`;
+  }
+
+  function updateServerEffective() {
+    const input = $("server-id");
+    const id = input.value.trim();
+    if (id) {
+      const match = state.servers.find((server) => server.id === id) || state.serverMeta;
+      state.serverMeta = match && match.id === id ? match : null;
+      $("server-effective").textContent = state.serverMeta
+        ? serverLabel(state.serverMeta)
+        : `Manual server ID #${id}`;
+    } else {
+      state.serverMeta = null;
+      $("server-effective").textContent = "Auto (closest server)";
+    }
+    document.querySelectorAll(".server-item").forEach((node) => {
+      node.classList.toggle("selected", node.dataset.serverId === id);
+    });
+    updateConfigSummary();
+  }
+
+  function renderServerList() {
+    const query = ($("server-search").value || "").trim().toLowerCase();
+    const list = $("server-list");
+    const filtered = state.servers.filter((server) => {
+      if (!query) return true;
+      return [server.sponsor, server.name, server.country, server.host, server.id]
+        .join(" ").toLowerCase().includes(query);
+    });
+    if (!filtered.length) {
+      list.innerHTML = `<div class="px-3 py-4 text-center text-[11px] text-slate-500">${state.servers.length ? "No matching servers" : "No servers returned"}</div>`;
+      return;
+    }
+    const selected = $("server-id").value.trim();
+    list.innerHTML = filtered.slice(0, 100).map((server) => `
+      <button type="button" class="server-item ${selected === server.id ? "selected" : ""}" data-server-id="${esc(server.id)}">
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-[12px] font-medium text-slate-200">${esc(server.sponsor || "Ookla")} <span class="text-slate-500">#${esc(server.id)}</span></span>
+          <span class="block truncate text-[10px] text-slate-500">${esc(server.name || "—")}${server.country ? " · " + esc(server.country) : ""}</span>
+          <span class="mono block truncate text-[10px] text-slate-600">${esc(server.host || "—")}</span>
+        </span>
+        <span class="mono shrink-0 text-[10px] text-cyan-300/70">${server.distance === null || server.distance === undefined ? "" : esc(server.distance) + " km"}</span>
+      </button>
+    `).join("");
+  }
+
+  async function fetchServers() {
+    const serial = selectedSerials()[0];
+    if (!serial) {
+      showToast("Select a phone first", "warn");
+      return;
+    }
+    const device = deviceBySerial(serial);
+    const button = $("btn-fetch-servers");
+    setButtonBusy(button, true, "Fetching servers…");
+    try {
+      const payload = await api(`/api/servers?serial=${encodeURIComponent(serial)}`);
+      state.servers = payload.servers || [];
+      $("server-browser").classList.remove("hidden");
+      $("server-note").textContent = `${payload.count} nearby server(s) returned via ${device ? device.model || device.serial : serial}.`;
+      renderServerList();
+      showToast(`${payload.count} nearby Ookla servers loaded`, "success");
+      if (!state.servers.length) addLocalLog("Ookla returned an empty nearby server list", "warn");
+    } catch (error) {
+      showToast(`Server fetch failed: ${error.message}`, "error", 9000);
+      addLocalLog(`Server fetch failed: ${error.message}`, "error");
+    } finally {
+      setButtonBusy(button, false);
+    }
+  }
+
+  async function previewNetwork() {
+    const serial = selectedSerials()[0];
+    if (!serial) {
+      showToast("Select a phone first", "warn");
+      return;
+    }
+    const button = $("btn-preview-network");
+    setButtonBusy(button, true, "Reading…");
+    try {
+      const data = await api(`/api/network-context?serial=${encodeURIComponent(serial)}`);
+      const box = $("network-preview");
+      box.innerHTML = `
+        <div class="font-medium text-cyan-100">${esc(data.display || "No context")}</div>
+        <div class="mono mt-1 text-[10px] text-cyan-100/50">
+          ${esc(data.network_type || "unknown")}${data.ssid ? " · SSID " + esc(data.ssid) : ""}${data.rssi_dbm !== null && data.rssi_dbm !== undefined ? " · " + esc(data.rssi_dbm) + " dBm" : ""}${data.cellular_type ? " · " + esc(data.cellular_type) : ""}
+        </div>`;
+      box.classList.remove("hidden");
+    } catch (error) {
+      showToast(`Network preview failed: ${error.message}`, "error");
+    } finally {
+      setButtonBusy(button, false);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Schedule controls
+  // -------------------------------------------------------------------------
+
+  function clampInt(value, min, max, fallback) {
+    let parsed = Number.parseInt(value, 10);
+    if (Number.isNaN(parsed)) parsed = fallback;
+    return Math.max(min, Math.min(max, parsed));
+  }
+
+  function updateRunsUi() {
+    const runs = clampInt($("runs").value, 0, 10000, 1);
+    $("runs").value = String(runs);
+    document.querySelectorAll(".run-preset").forEach((button) => {
+      button.classList.toggle("active", Number(button.dataset.runs) === runs);
+    });
+    $("runs-hint").textContent = runs === 0 ? "Continuous until stopped" : `${runs} finite run${runs === 1 ? "" : "s"}`;
+    updateConfigSummary();
+  }
+
+  function syncDelay(source) {
+    const value = clampInt(source.value, 0, 300, 0);
+    $("delay-range").value = String(value);
+    $("delay-number").value = String(value);
+    $("delay-value").textContent = `${value}s`;
+    updateConfigSummary();
+  }
+
+  function updateConfigSummary() {
+    const runs = clampInt($("runs")?.value ?? 3, 0, 10000, 3);
+    const delay = clampInt($("delay-number")?.value ?? 0, 0, 300, 0);
+    const serials = selectedSerials();
+    const server = ($("server-id")?.value || "").trim();
+    const label = ($("network-label")?.value || "").trim();
+    const pieces = [
+      runs === 0 ? "continuous" : `${runs} run${runs === 1 ? "" : "s"}`,
+      `${delay}s delay`,
+      `${serials.length} device${serials.length === 1 ? "" : "s"}`,
+      server ? `server #${server}` : "auto server",
+    ];
+    if (label) pieces.push(`tag “${label}”`);
+    $("config-summary").textContent = pieces.join(" · ");
+  }
+
+  function buildBatchConfig() {
+    const serials = selectedSerials();
+    if (!serials.length) throw new Error("Select at least one authorized device");
+    const runs = clampInt($("runs").value, 0, 10000, 1);
+    const delaySeconds = clampInt($("delay-number").value, 0, 300, 0);
+    const serverId = $("server-id").value.trim();
+    if (serverId && !/^\d+$/.test(serverId)) throw new Error("Server ID must contain only digits");
+    return {
+      serials,
+      runs,
+      delay_seconds: delaySeconds,
+      server_id: serverId || null,
+      network_label: $("network-label").value.trim(),
+      auto_network_capture: $("auto-network").checked,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Batch control
+  // -------------------------------------------------------------------------
+
+  function setRunningUi(running, stopping = false) {
+    $("btn-start").disabled = running || state.starting;
+    $("btn-stop").disabled = !running || stopping;
+    $("btn-stop").innerHTML = stopping
+      ? '<span class="spinner" aria-hidden="true"></span>Stopping…'
+      : '<span class="btn-icon" aria-hidden="true">■</span> Stop';
+  }
+
+  async function startBatch() {
+    let config;
+    try {
+      config = buildBatchConfig();
+    } catch (error) {
+      showToast(error.message, "warn");
+      return;
+    }
+    state.starting = true;
+    setButtonBusy($("btn-start"), true, "Starting…");
+    try {
+      const payload = await api("/api/batch/start", { method: "POST", body: config });
+      state.batch = payload.batch;
+      applyBatch(payload.batch, { initial: false });
+      resetLive();
+      $("live-progress-label").textContent = "Batch queued";
+      showToast(`Batch started on ${config.serials.length} device(s)`, "success");
+      addLocalLog(`Batch ${payload.batch_id} started`, "info");
+    } catch (error) {
+      showToast(`Could not start batch: ${error.message}`, "error", 9000);
+    } finally {
+      state.starting = false;
+      setButtonBusy($("btn-start"), false);
+      setRunningUi(Boolean(state.batch && state.batch.running), Boolean(state.batch && state.batch.stopping));
+    }
+  }
+
+  async function stopBatch() {
+    setRunningUi(true, true);
+    try {
+      const payload = await api("/api/batch/stop", { method: "POST" });
+      if (payload.running) {
+        $("batch-status").textContent = "Stopping…";
+        showToast("Stop requested — killing phone speedtest process", "warn");
+      } else {
+        showToast("No batch is running", "info");
+      }
+    } catch (error) {
+      showToast(`Stop failed: ${error.message}`, "error");
+      setRunningUi(Boolean(state.batch && state.batch.running), false);
+    }
+  }
+
+  async function clearResults() {
+    if (state.batch && state.batch.running) {
+      showToast("Stop the running batch before clearing results", "warn");
+      return;
+    }
+    if (!state.results.length && !state.totalStored) {
+      showToast("There are no saved results to clear", "info");
+      return;
+    }
+    if (!window.confirm("Delete all saved Ookla runs from ookla_results.db? This cannot be undone.")) return;
+    setButtonBusy($("btn-clear"), true, "Clearing…");
+    try {
+      const payload = await api("/api/results", { method: "DELETE" });
+      state.results = [];
+      state.resultIds.clear();
+      state.totalStored = 0;
+      resetLive();
+      renderResults();
+      renderStats();
+      renderChart();
+      showToast(`Cleared ${payload.deleted} saved run(s)`, "success");
+    } catch (error) {
+      showToast(`Clear failed: ${error.message}`, "error");
+    } finally {
+      setButtonBusy($("btn-clear"), false);
+    }
+  }
+
+  function applyBatch(batch, { initial = false } = {}) {
+    const wasRunning = Boolean(state.batch && state.batch.running);
+    state.batch = batch;
+    if (!batch) {
+      setRunningUi(false);
+      return;
+    }
+    const statusText = batch.last_message || (batch.running ? "Running" : "Idle");
+    $("batch-status").textContent = statusText;
+    $("batch-status").className = `truncate text-[12px] ${batch.running ? "text-cyan-200" : "text-slate-300"}`;
+    $("batch-dot").className = `status-dot ${batch.running ? (batch.stopping ? "dot-warn" : "dot-live") : "dot-idle"}`;
+    $("batch-iteration").textContent = batch.iteration
+      ? `ITER ${batch.iteration}${batch.total_runs ? " / " + batch.total_runs : " / ∞"}`
+      : "—";
+    $("batch-progress-label").textContent = batch.running
+      ? `Iteration ${batch.iteration || 1}${batch.total_runs ? " of " + batch.total_runs : " · continuous"}`
+      : (batch.finished_at ? statusText : "Ready");
+
+    let percent = 0;
+    if (batch.running && batch.total_runs > 0 && batch.iteration > 0) {
+      const live = currentProgressPercent();
+      percent = Math.min(100, Math.max(0, ((batch.iteration - 1) + live / 100) / batch.total_runs * 100));
+    } else if (!batch.running && batch.finished_at) {
+      percent = 100;
+    }
+    $("batch-progress").style.width = `${percent}%`;
+    $("batch-progress").classList.toggle("progress-indeterminate", Boolean(batch.running && !batch.total_runs));
+
+    setRunningUi(Boolean(batch.running), Boolean(batch.stopping));
+    if (!batch.running) $("batch-countdown").textContent = "";
+
+    if (!initial && wasRunning && !batch.running) {
+      const stopped = String(batch.last_message || "").toLowerCase().includes("stopped");
+      showToast(batch.last_message || "Batch finished", stopped ? "warn" : "success", 6500);
+      loadResults({ quiet: true });
+    }
+    if (batch.running) hydrateLiveFromBatch(batch);
+    updateConfigSummary();
+  }
+
+  // -------------------------------------------------------------------------
+  // Live metrics
+  // -------------------------------------------------------------------------
+
+  function currentProgressPercent() {
+    const current = state.current;
+    if (!current) return 0;
+    const value = Number(current.progress);
+    if (!Number.isFinite(value)) return 0;
+    return Math.max(0, Math.min(100, value * 100));
+  }
+
+  function resetLive() {
+    state.current = null;
+    state.liveBySerial.clear();
+    state.focusSerial = "";
+    ["live-download", "live-upload", "live-ping", "live-jitter", "live-loss"].forEach((id) => { $(id).textContent = "—"; });
+    $("live-device").textContent = "No active run";
+    $("live-server").textContent = "Auto";
+    $("live-server-sub").textContent = "Closest available";
+    setPill($("live-phase-pill"), "pill-muted", "Idle");
+    $("live-progress-label").textContent = "Waiting for a batch";
+    $("live-progress-pct").textContent = "—";
+    $("live-progress").style.width = "0%";
+    $("live-progress-dot").className = "status-dot dot-idle";
+    renderLiveChips();
+  }
+
+  function liveEntrySummary(entry) {
+    const phase = entry.phase || "running";
+    const bits = [phaseLabels[phase] || phase];
+    const download = entry.download_mbps;
+    const upload = entry.upload_mbps;
+    if (phase === "upload" && upload !== null && upload !== undefined) bits.push(`↑ ${num(upload)} Mbps`);
+    else if (download !== null && download !== undefined && (phase === "download" || phase === "result" || phase === "complete")) {
+      bits.push(`↓ ${num(download)} Mbps`);
+    } else if (entry.ping_ms !== null && entry.ping_ms !== undefined) {
+      bits.push(`${num(entry.ping_ms, 1)} ms`);
+    }
+    return bits.join(" · ");
+  }
+
+  function focusLive(serial) {
+    const entry = state.liveBySerial.get(serial);
+    if (!entry) return;
+    state.focusSerial = serial;
+    state.current = entry;
+    renderLive();
+    renderLiveChips();
+  }
+
+  function renderLiveChips() {
+    const wrap = $("live-devices");
+    const entries = Array.from(state.liveBySerial.values());
+    if (!entries.length) {
+      wrap.classList.add("hidden");
+      wrap.innerHTML = "";
+      return;
+    }
+    wrap.classList.remove("hidden");
+    wrap.innerHTML = entries.map((entry) => {
+      const phase = entry.phase || "running";
+      const dot = phase === "error" ? "dot-bad" : phase === "stopped" ? "dot-warn" : phase === "complete" ? "dot-ok" : "dot-live";
+      const active = entry.serial === state.focusSerial;
+      return `
+        <button type="button" class="live-chip ${active ? "active" : ""}" data-serial="${esc(entry.serial)}" aria-pressed="${active ? "true" : "false"}">
+          <span class="status-dot ${dot}"></span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-[11px] font-medium text-slate-200">${esc(entry.model || entry.serial)}</span>
+            <span class="block truncate text-[9px] text-slate-500">${esc(liveEntrySummary(entry))}</span>
+          </span>
+        </button>
+      `;
+    }).join("");
+  }
+
+  function hydrateLiveFromBatch(batch) {
+    if (!batch || !batch.running) return;
+    for (const [serial, device] of Object.entries(batch.devices || {})) {
+      const runKey = `${batch.batch_id}:${batch.iteration}:${serial}`;
+      const existing = state.liveBySerial.get(serial);
+      if (existing && existing.run_key === runKey) continue;
+      const live = device.live || {};
+      state.liveBySerial.set(serial, {
+        run_key: runKey,
+        serial,
+        model: device.model || serial,
+        iteration: batch.iteration,
+        phase: device.phase || "waiting",
+        progress: device.progress || 0,
+        download_mbps: live.download_mbps ?? null,
+        upload_mbps: live.upload_mbps ?? null,
+        ping_ms: live.ping_ms ?? null,
+        jitter_ms: live.jitter_ms ?? null,
+        packet_loss: live.packet_loss ?? null,
+        server: live.server || null,
+        server_id: (batch.config && batch.config.server_id) || null,
+      });
+    }
+    const serials = Object.keys(batch.devices || {});
+    if (!state.focusSerial || !serials.includes(state.focusSerial)) {
+      state.focusSerial = serials[0] || "";
+    }
+    const focused = state.focusSerial ? state.liveBySerial.get(state.focusSerial) : null;
+    if (focused) {
+      state.current = focused;
+      renderLive();
+    }
+    renderLiveChips();
+  }
+
+  function renderLive() {
+    const current = state.current;
+    if (!current) return;
+    $("live-device").textContent = `${current.model || current.serial} · ${current.serial}`;
+    const phase = current.phase || "running";
+    setPill($("live-phase-pill"), phase === "error" ? "pill-bad" : phase === "stopped" ? "pill-warn" : "pill-live", phaseLabels[phase] || phase);
+    $("live-progress-dot").className = `status-dot ${phase === "error" ? "dot-bad" : phase === "stopped" ? "dot-warn" : "dot-live"}`;
+    $("live-download").textContent = num(current.download_mbps);
+    $("live-upload").textContent = num(current.upload_mbps);
+    $("live-ping").textContent = num(current.ping_ms, 1);
+    $("live-jitter").textContent = num(current.jitter_ms, 1);
+    $("live-loss").textContent = num(current.packet_loss, 2);
+
+    const server = current.server || null;
+    if (server && (server.sponsor || server.name || server.id)) {
+      $("live-server").textContent = server.sponsor || server.name || "Ookla";
+      const bits = [];
+      if (server.id) bits.push(`#${server.id}`);
+      if (server.name && server.name !== server.sponsor) bits.push(server.name);
+      if (server.country) bits.push(server.country);
+      $("live-server-sub").textContent = bits.join(" · ") || "Ookla server";
+    } else if (current.server_id) {
+      $("live-server").textContent = `Server #${current.server_id}`;
+      $("live-server-sub").textContent = "Manual selection";
+    } else {
+      $("live-server").textContent = "Auto";
+      $("live-server-sub").textContent = "Closest available";
+    }
+
+    const pct = currentProgressPercent();
+    $("live-progress").style.width = `${pct}%`;
+    $("live-progress-pct").textContent = pct > 0 ? `${pct.toFixed(0)}%` : "—";
+    $("live-progress-label").textContent = `${current.model || current.serial} · ${phaseLabels[phase] || phase}`;
+    $("live-progress-label").className = `truncate text-[12px] ${phase === "error" ? "text-rose-300" : "text-slate-300"}`;
+    const total = state.batch && state.batch.running ? currentProgressPercent() : 0;
+    if (state.batch && state.batch.running) {
+      const batch = state.batch;
+      if (batch.total_runs > 0 && batch.iteration > 0) {
+        const overall = Math.min(100, Math.max(0, ((batch.iteration - 1) + total / 100) / batch.total_runs * 100));
+        $("batch-progress").style.width = `${overall}%`;
+      }
+    }
+  }
+
+  function onRunStart(event) {
+    const entry = {
+      run_key: event.run_key,
+      serial: event.serial,
+      model: event.model,
+      iteration: event.iteration,
+      phase: "context",
+      progress: 0,
+      download_mbps: null,
+      upload_mbps: null,
+      ping_ms: null,
+      jitter_ms: null,
+      packet_loss: null,
+      server: null,
+      server_id: event.server_id || null,
+      network: event.network || {},
+    };
+    state.liveBySerial.set(event.serial, entry);
+    if (!state.focusSerial || !state.liveBySerial.has(state.focusSerial)) state.focusSerial = event.serial;
+    if (state.focusSerial === event.serial) {
+      state.current = entry;
+      $("live-download").textContent = "—";
+      $("live-upload").textContent = "—";
+      $("live-ping").textContent = "—";
+      $("live-jitter").textContent = "—";
+      $("live-loss").textContent = "—";
+      if (event.network && event.network.display) {
+        $("live-progress-label").textContent = `${event.model} · ${event.network.display}`;
+      }
+      renderLive();
+    }
+    renderLiveChips();
+  }
+
+  function onProgress(event) {
+    let entry = state.liveBySerial.get(event.serial);
+    if (!entry || entry.run_key !== event.run_key) {
+      entry = {
+        run_key: event.run_key,
+        serial: event.serial,
+        model: event.model,
+        iteration: event.iteration,
+        phase: "running",
+        progress: 0,
+        download_mbps: null,
+        upload_mbps: null,
+        ping_ms: null,
+        jitter_ms: null,
+        packet_loss: null,
+        server: null,
+        server_id: null,
+      };
+      state.liveBySerial.set(event.serial, entry);
+    }
+    entry.phase = event.phase || entry.phase;
+    entry.progress = event.progress !== null && event.progress !== undefined ? event.progress : entry.progress;
+    for (const key of ["download_mbps", "upload_mbps", "ping_ms", "jitter_ms", "packet_loss"]) {
+      if (event[key] !== null && event[key] !== undefined) entry[key] = event[key];
+    }
+    if (event.server && (event.server.id || event.server.sponsor || event.server.name)) {
+      entry.server = event.server;
+    }
+    if (!state.focusSerial) state.focusSerial = event.serial;
+    if (state.focusSerial === event.serial) state.current = entry;
+    renderLiveChips();
+    renderLive();
+  }
+
+  function onRunComplete(record) {
+    if (!record || state.resultIds.has(record.id)) return;
+    state.resultIds.add(record.id);
+    state.results.push(record);
+    state.totalStored = Math.max(state.totalStored + 1, state.results.length);
+
+    const runKey = `${record.batch_id}:${record.iteration}:${record.serial}`;
+    let entry = state.liveBySerial.get(record.serial);
+    if (!entry || entry.run_key !== runKey) {
+      entry = {
+        run_key: runKey,
+        serial: record.serial,
+        model: record.device_model,
+        iteration: record.iteration,
+        phase: "complete",
+        progress: record.status === "ok" ? 1 : 0,
+        download_mbps: null,
+        upload_mbps: null,
+        ping_ms: null,
+        jitter_ms: null,
+        packet_loss: null,
+        server: null,
+        server_id: null,
+      };
+      state.liveBySerial.set(record.serial, entry);
+    }
+    entry.phase = record.status === "ok" ? "complete" : record.status === "aborted" ? "stopped" : "error";
+    entry.progress = record.status === "ok" ? 1 : entry.progress || 0;
+    entry.download_mbps = record.download_mbps;
+    entry.upload_mbps = record.upload_mbps;
+    entry.ping_ms = record.ping_ms;
+    entry.jitter_ms = record.jitter_ms;
+    entry.packet_loss = record.packet_loss;
+    entry.server = {
+      id: record.server_id,
+      sponsor: record.server_sponsor,
+      name: record.server_name,
+      country: record.server_country,
+      host: record.server_host,
+    };
+    if (!state.focusSerial) state.focusSerial = record.serial;
+    if (state.focusSerial === record.serial) {
+      state.current = entry;
+      renderLive();
+    }
+    renderLiveChips();
+
+    renderResults();
+    renderStats();
+    renderChart();
+    if (record.status === "ok") {
+      showToast(`${record.device_model || record.serial}: ↓ ${num(record.download_mbps)} Mbps · ↑ ${num(record.upload_mbps)} Mbps · ${num(record.ping_ms, 1)} ms`, "success", 6500);
+    } else if (record.status === "aborted") {
+      showToast(`${record.device_model || record.serial}: run stopped`, "warn");
+    } else {
+      showToast(`${record.device_model || record.serial}: ${record.error || "run failed"}`, "error", 8000);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Results, stats, chart
+  // -------------------------------------------------------------------------
+
+  function relevantResults() {
+    const ok = state.results.filter((row) => row.status === "ok");
+    const batchId = state.batch && state.batch.batch_id;
+    const batchRows = batchId ? ok.filter((row) => row.batch_id === batchId) : [];
+    return batchRows.length ? batchRows : ok;
+  }
+
+  function computeStats(rows) {
+    const result = {};
+    for (const key of ["download_mbps", "upload_mbps", "ping_ms", "jitter_ms"]) {
+      const values = rows.map((row) => Number(row[key])).filter((value) => Number.isFinite(value));
+      result[key] = values.length
+        ? { min: Math.min(...values), avg: values.reduce((sum, value) => sum + value, 0) / values.length, max: Math.max(...values) }
+        : { min: null, avg: null, max: null };
+    }
+    return result;
+  }
+
+  function renderStats() {
+    const rows = relevantResults();
+    const stats = computeStats(rows);
+    const map = {
+      down: "download_mbps",
+      up: "upload_mbps",
+      ping: "ping_ms",
+      jitter: "jitter_ms",
+    };
+    for (const [short, key] of Object.entries(map)) {
+      const metric = stats[key];
+      $(`stat-${short}-min`).textContent = num(metric.min);
+      $(`stat-${short}-avg`).textContent = num(metric.avg);
+      $(`stat-${short}-max`).textContent = num(metric.max);
+    }
+    $("stat-count").textContent = String(rows.length);
+    $("stat-total").textContent = String(state.totalStored || state.results.length);
+    const batch = state.batch;
+    if (!rows.length) {
+      $("stats-note").textContent = "No successful runs yet.";
+    } else if (batch && batch.batch_id && rows.some((row) => row.batch_id === batch.batch_id)) {
+      $("stats-note").textContent = `Current batch · ${rows.length} successful run${rows.length === 1 ? "" : "s"}`;
+    } else {
+      $("stats-note").textContent = `All saved history · ${rows.length} successful run${rows.length === 1 ? "" : "s"}`;
+    }
+    $("results-note").textContent = `${state.results.length} loaded · ${state.totalStored || state.results.length} stored · SQLite ookla_results.db`;
+    const hasResults = state.results.length > 0;
+    $("export-csv").classList.toggle("is-disabled", !hasResults);
+    $("export-json").classList.toggle("is-disabled", !hasResults);
+  }
+
+  function renderResults() {
+    const body = $("results-body");
+    if (!state.results.length) {
+      body.innerHTML = '<tr><td colspan="9" class="empty-row">No runs yet. Start a batch to collect telemetry.</td></tr>';
+      renderStats();
+      return;
+    }
+    const rows = [...state.results].sort((a, b) => (b.id || 0) - (a.id || 0)).slice(0, 300);
+    body.innerHTML = rows.map((row) => {
+      const networkText = row.network_label || [row.network_type, row.ssid].filter(Boolean).join(" · ") || "—";
+      const networkSub = [
+        row.ssid ? row.ssid : "",
+        row.rssi_dbm !== null && row.rssi_dbm !== undefined ? `${row.rssi_dbm} dBm` : "",
+        row.cellular_type || "",
+      ].filter(Boolean).join(" · ");
+      const serverText = row.server_sponsor || row.server_name || (row.server_id ? `#${row.server_id}` : "—");
+      const serverSub = [row.server_id ? `#${row.server_id}` : "", row.server_name, row.server_country].filter(Boolean).join(" · ");
+      const statusClass = row.status === "ok" ? "pill-ok" : row.status === "aborted" ? "pill-warn" : "pill-bad";
+      const resultCell = row.status === "ok" && row.result_url
+        ? `<a class="table-link" href="${esc(row.result_url)}" target="_blank" rel="noopener noreferrer">View ↗</a>`
+        : `<span class="pill ${statusClass}">${esc(row.status || "unknown")}</span>`;
+      return `
+        <tr>
+          <td class="mono whitespace-nowrap text-[10px] text-slate-500">${esc(timeText(row.started_at, true))}<div class="text-[9px] text-slate-600">run ${esc(row.iteration)}</div></td>
+          <td><div class="max-w-[150px] truncate text-[11px] text-slate-200">${esc(row.device_model || "—")}</div><div class="mono truncate text-[9px] text-slate-600">${esc(row.serial)}</div></td>
+          <td><div class="max-w-[170px] truncate text-[11px] text-slate-300">${esc(networkText)}</div><div class="max-w-[170px] truncate text-[9px] text-slate-600">${esc(networkSub || row.network_type || "")}</div></td>
+          <td><div class="max-w-[160px] truncate text-[11px] text-slate-300">${esc(serverText)}</div><div class="max-w-[160px] truncate text-[9px] text-slate-600">${esc(serverSub)}</div></td>
+          <td class="mono text-right text-[11px] ${row.download_mbps !== null ? "text-cyan-300" : "text-slate-600"}">${num(row.download_mbps)}</td>
+          <td class="mono text-right text-[11px] ${row.upload_mbps !== null ? "text-violet-300" : "text-slate-600"}">${num(row.upload_mbps)}</td>
+          <td class="mono text-right text-[11px] text-slate-300">${num(row.ping_ms, 1)}</td>
+          <td class="mono text-right text-[11px] text-slate-400">${num(row.packet_loss, 2)}</td>
+          <td>${resultCell}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  function initChart() {
+    const canvas = $("throughput-chart");
+    if (!window.Chart) {
+      canvas.replaceWith(Object.assign(document.createElement("div"), {
+        className: "chart-fallback",
+        textContent: "Chart.js failed to load from /static/chart.umd.min.js",
+      }));
+      return;
+    }
+    const gridColor = "rgba(148, 163, 184, 0.08)";
+    const tickColor = "rgba(148, 163, 184, 0.62)";
+    state.chart = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "Download Mbps",
+            data: [],
+            borderColor: "#22d3ee",
+            backgroundColor: "rgba(34, 211, 238, 0.10)",
+            borderWidth: 2,
+            pointRadius: 3,
+            pointHoverRadius: 5,
+            pointBackgroundColor: "#22d3ee",
+            tension: 0.32,
+            fill: true,
+            yAxisID: "y",
+          },
+          {
+            label: "Upload Mbps",
+            data: [],
+            borderColor: "#a78bfa",
+            backgroundColor: "rgba(167, 139, 250, 0.08)",
+            borderWidth: 2,
+            pointRadius: 3,
+            pointHoverRadius: 5,
+            pointBackgroundColor: "#a78bfa",
+            tension: 0.32,
+            fill: true,
+            yAxisID: "y",
+          },
+          {
+            label: "Ping ms",
+            data: [],
+            borderColor: "#fcd34d",
+            backgroundColor: "rgba(252, 211, 77, 0.05)",
+            borderWidth: 1.8,
+            borderDash: [5, 4],
+            pointRadius: 2.5,
+            pointHoverRadius: 4,
+            pointBackgroundColor: "#fcd34d",
+            tension: 0.28,
+            fill: false,
+            yAxisID: "y1",
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 220 },
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "rgba(8, 13, 21, 0.96)",
+            borderColor: "rgba(148, 163, 184, 0.18)",
+            borderWidth: 1,
+            titleColor: "#e2e8f0",
+            bodyColor: "#cbd5e1",
+            padding: 10,
+            cornerRadius: 8,
+            callbacks: {
+              label: (context) => ` ${context.dataset.label}: ${num(context.raw)}`,
+            },
+          },
+        },
+        scales: {
+          x: {
+            grid: { color: gridColor, drawTicks: false },
+            ticks: { color: tickColor, maxRotation: 0, autoSkip: true, maxTicksLimit: 10, font: { size: 10 } },
+            border: { display: false },
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: gridColor, drawTicks: false },
+            ticks: { color: tickColor, font: { size: 10 }, callback: (value) => `${value}` },
+            title: { display: true, text: "Mbps", color: tickColor, font: { size: 10 } },
+            border: { display: false },
+          },
+          y1: {
+            beginAtZero: true,
+            position: "right",
+            grid: { drawOnChartArea: false },
+            ticks: { color: "rgba(252, 211, 77, 0.65)", font: { size: 10 } },
+            title: { display: true, text: "ms", color: "rgba(252, 211, 77, 0.65)", font: { size: 10 } },
+            border: { display: false },
+          },
+        },
+      },
+    });
+  }
+
+  function renderChart() {
+    if (!state.chart) return;
+    const rows = state.results
+      .filter((row) => row.status === "ok")
+      .sort((a, b) => (a.id || 0) - (b.id || 0))
+      .slice(-80);
+    state.chart.data.labels = rows.map((row) => `R${row.iteration} ${shortModel(row.device_model)}`);
+    state.chart.data.datasets[0].data = rows.map((row) => row.download_mbps);
+    state.chart.data.datasets[1].data = rows.map((row) => row.upload_mbps);
+    state.chart.data.datasets[2].data = rows.map((row) => row.ping_ms);
+    state.chart.update("none");
+  }
+
+  async function loadResults({ quiet = false } = {}) {
+    if (!quiet) addLocalLog("Loading saved results…", "info");
+    try {
+      const payload = await api("/api/results?limit=500");
+      state.results = payload.runs || [];
+      state.resultIds = new Set(state.results.map((row) => row.id));
+      state.totalStored = payload.total || state.results.length;
+      renderResults();
+      renderStats();
+      renderChart();
+    } catch (error) {
+      showToast(`Could not load results: ${error.message}`, "error");
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Logs
+  // -------------------------------------------------------------------------
+
+  function addLogEntry(entry) {
+    const text = String(entry.message || "").trim();
+    if (!text) return;
+    const signature = `${entry.ts}|${entry.level}|${text}`;
+    if (state.logs.some((item) => item.signature === signature)) return;
+    state.logs.push({
+      signature,
+      ts: entry.ts || new Date().toISOString(),
+      level: entry.level || "info",
+      message: text,
+    });
+    if (state.logs.length > 400) state.logs.shift();
+    renderLogs();
+  }
+
+  function addLocalLog(message, level = "info") {
+    addLogEntry({ ts: new Date().toISOString(), level, message });
+  }
+
+  function renderLogs() {
+    const list = $("log-list");
+    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+    list.innerHTML = state.logs.length
+      ? state.logs.map((entry) => `
+          <div class="log-line log-${esc(entry.level === "warning" ? "warn" : entry.level)}">
+            <span class="log-time">${esc(timeText(entry.ts))}</span>
+            <span>${esc(entry.message)}</span>
+          </div>
+        `).join("")
+      : '<div class="log-line log-info"><span class="log-time">--:--:--</span><span>No log entries.</span></div>';
+    if (nearBottom) list.scrollTop = list.scrollHeight;
+  }
+
+  // -------------------------------------------------------------------------
+  // Server-sent events
+  // -------------------------------------------------------------------------
+
+  function setStreamState(kind, text) {
+    const pill = $("stream-pill");
+    pill.className = `pill ${kind}`;
+    $("stream-text").textContent = text;
+  }
+
+  function connectEvents() {
+    if (state.eventSource) state.eventSource.close();
+    const source = new EventSource("/api/events");
+    state.eventSource = source;
+
+    source.onopen = () => setStreamState("pill-ok", "Live stream");
+    source.onerror = () => setStreamState("pill-warn", "Reconnecting");
+
+    source.onmessage = (message) => {
+      let event;
+      try {
+        event = JSON.parse(message.data);
+      } catch {
+        return;
+      }
+      handleEvent(event);
+    };
+  }
+
+  function handleEvent(event) {
+    switch (event.type) {
+      case "snapshot": {
+        if (event.adb) renderAdb(event.adb);
+        applyBatch(event.batch, { initial: true });
+        if (Array.isArray(event.logs) && !state.logs.length) {
+          event.logs.forEach(addLogEntry);
+        }
+        break;
+      }
+      case "log":
+        addLogEntry(event);
+        break;
+      case "batch":
+        applyBatch(event.batch);
+        break;
+      case "run_start":
+        onRunStart(event);
+        break;
+      case "progress":
+        onProgress(event);
+        break;
+      case "run_complete":
+        onRunComplete(event.record);
+        break;
+      case "countdown": {
+        const seconds = Number(event.seconds) || 0;
+        $("batch-countdown").textContent = seconds > 0 ? `Next run in ${seconds}s` : "";
+        $("batch-progress-label").textContent = seconds > 0
+          ? `Cooldown · next iteration in ${seconds}s`
+          : "Starting next iteration";
+        break;
+      }
+      case "adb_status":
+        if (event.status) renderAdb(event.status);
+        break;
+      case "results_cleared": {
+        if (event.deleted) {
+          state.results = [];
+          state.resultIds.clear();
+          state.totalStored = 0;
+          resetLive();
+          renderResults();
+          renderStats();
+          renderChart();
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Initialization & event wiring
+  // -------------------------------------------------------------------------
+
+  async function loadStatus() {
+    try {
+      const payload = await api("/api/status");
+      state.host = payload.host;
+      state.settings = payload.settings || { adb_path: "" };
+      state.ookla = payload.ookla;
+      if (payload.database) $("footer-db").textContent = payload.database;
+      renderAdb(payload.adb);
+      if (payload.batch) applyBatch(payload.batch, { initial: true });
+      updateConfigSummary();
+    } catch (error) {
+      showToast(`Status failed: ${error.message}`, "error");
+    }
+  }
+
+  function bindEvents() {
+    $("btn-install-adb").addEventListener("click", installAdb);
+    $("btn-refresh-devices").addEventListener("click", () => loadDevices());
+    $("btn-provision").addEventListener("click", provisionBinary);
+    $("btn-save-adb").addEventListener("click", saveCustomAdb);
+    $("custom-adb").addEventListener("keydown", (event) => { if (event.key === "Enter") saveCustomAdb(); });
+
+    document.querySelectorAll("[data-mode]").forEach((button) => {
+      button.addEventListener("click", () => applyMode(button.dataset.mode));
+    });
+    $("device-single").addEventListener("change", (event) => {
+      state.selectedSerial = event.target.value;
+      const device = deviceBySerial(state.selectedSerial);
+      $("tile-device").textContent = device ? (device.model || device.serial) : "—";
+      $("tile-android").textContent = device && device.android ? `Android ${device.android}` : "—";
+      $("tile-abi").textContent = device && device.abi ? device.abi : "—";
+      updateConfigSummary();
+      updateBinaryStatus();
+    });
+    $("device-multi").addEventListener("change", (event) => {
+      if (event.target.type !== "checkbox") return;
+      const serial = event.target.value;
+      if (event.target.checked) state.selectedSet.add(serial);
+      else state.selectedSet.delete(serial);
+      event.target.closest(".device-check")?.classList.toggle("selected", event.target.checked);
+      updateConfigSummary();
+      updateBinaryStatus();
+    });
+
+    $("btn-fetch-servers").addEventListener("click", fetchServers);
+    $("btn-preview-network").addEventListener("click", previewNetwork);
+    $("server-search").addEventListener("input", renderServerList);
+    $("server-list").addEventListener("click", (event) => {
+      const item = event.target.closest(".server-item");
+      if (!item) return;
+      $("server-id").value = item.dataset.serverId;
+      state.serverMeta = state.servers.find((server) => server.id === item.dataset.serverId) || null;
+      updateServerEffective();
+    });
+    $("server-id").addEventListener("input", (event) => {
+      event.target.value = event.target.value.replace(/[^\d]/g, "").slice(0, 12);
+      updateServerEffective();
+    });
+    $("btn-auto-server").addEventListener("click", () => {
+      $("server-id").value = "";
+      state.serverMeta = null;
+      updateServerEffective();
+    });
+
+    $("runs").addEventListener("input", updateRunsUi);
+    document.querySelectorAll(".run-preset").forEach((button) => {
+      button.addEventListener("click", () => {
+        $("runs").value = button.dataset.runs;
+        updateRunsUi();
+      });
+    });
+    $("delay-range").addEventListener("input", (event) => syncDelay(event.target));
+    $("delay-number").addEventListener("input", (event) => syncDelay(event.target));
+    $("network-label").addEventListener("input", updateConfigSummary);
+    $("auto-network").addEventListener("change", updateConfigSummary);
+
+    $("btn-start").addEventListener("click", startBatch);
+    $("btn-stop").addEventListener("click", stopBatch);
+    $("btn-clear").addEventListener("click", clearResults);
+    $("live-devices").addEventListener("click", (event) => {
+      const chip = event.target.closest(".live-chip");
+      if (chip) focusLive(chip.dataset.serial);
+    });
+    $("btn-clear-logs").addEventListener("click", () => {
+      state.logs = [];
+      renderLogs();
+    });
+
+    window.addEventListener("beforeunload", () => {
+      if (state.eventSource) state.eventSource.close();
+    });
+  }
+
+  async function init() {
+    bindEvents();
+    initChart();
+    resetLive();
+    syncDelay($("delay-number"));
+    updateRunsUi();
+    await loadStatus();
+    await Promise.allSettled([loadDevices({ quiet: true }), loadResults({ quiet: true })]);
+    connectEvents();
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+  </script>
+</body>
+</html>
