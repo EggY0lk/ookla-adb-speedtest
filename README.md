@@ -181,3 +181,7 @@ stores just the custom ADB path.
   child process, so a stuck transfer does not keep burning data.
 - Charts are limited to the last 80 successful runs; the table shows up to 500 loaded rows and
   exports include the full history.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

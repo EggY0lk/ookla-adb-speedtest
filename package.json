@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Local dashboard that runs the official Ookla Speedtest CLI on Android phones over ADB",
+  "license": "MIT",
   "scripts": {
     "build:css": "tailwindcss -i ./static/tailwind.input.css -o ./static/app.css --minify",
     "watch:css": "tailwindcss -i ./static/tailwind.input.css -o ./static/app.css --watch"
